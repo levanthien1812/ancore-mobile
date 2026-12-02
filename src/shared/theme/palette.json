@@ -1,0 +1,22 @@
+{
+  "light": {
+    "background": "#f6f7fb",
+    "surface": "#ffffff",
+    "text": "#182238",
+    "muted": "#505f78",
+    "border": "#cbd3e2",
+    "danger": "#a32a22",
+    "primary": "#3158cf",
+    "onPrimary": "#ffffff"
+  },
+  "dark": {
+    "background": "#111827",
+    "surface": "#1b2436",
+    "text": "#f3f5fb",
+    "muted": "#b3bfd3",
+    "border": "#475774",
+    "danger": "#ffb4ab",
+    "primary": "#abc0ff",
+    "onPrimary": "#172341"
+  }
+}
