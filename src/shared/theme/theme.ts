@@ -1,5 +1,6 @@
 import { DarkTheme, DefaultTheme } from 'expo-router';
-import { useColorScheme } from 'react-native';
+import { useColorScheme } from 'nativewind';
+import { useDevicePreferences } from '@/shared/preferences/device-preferences';
 
 import palette from './palette.json';
 
@@ -25,5 +26,7 @@ function navigationColors(colors: typeof palette.light) {
 }
 
 export function useAppTheme() {
-  return useColorScheme() === 'dark' ? dark : light;
+  const appearance = useDevicePreferences((state) => state.appearance);
+  const { colorScheme } = useColorScheme();
+  return (appearance === 'system' ? colorScheme : appearance) === 'dark' ? dark : light;
 }

@@ -1,3 +1,4 @@
+import { fetch as expoFetch } from 'expo/fetch';
 import { z, type ZodType } from 'zod';
 
 import { env, MOBILE_API_PATH } from '@/shared/config/env';
@@ -8,6 +9,7 @@ const errorBody = z.object({ code: z.string().max(80) });
 export type ApiRequestOptions = {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   json?: unknown;
+  upload?: FormData | { bytes: ArrayBuffer; contentType: string };
   query?: Record<string, string | number | boolean | undefined>;
   signal?: AbortSignal;
   timeoutMs?: number;
@@ -16,7 +18,7 @@ export type ApiRequestOptions = {
 export async function apiRequest<T>(
   path: `/${string}`,
   schema: ZodType<T>,
-  { method = 'GET', json, query, signal, accessToken, timeoutMs = 15_000 }: ApiRequestOptions & {
+  { method = 'GET', json, upload, query, signal, accessToken, timeoutMs = 15_000 }: ApiRequestOptions & {
     accessToken?: string;
   } = {},
 ): Promise<T> {
@@ -34,7 +36,16 @@ export async function apiRequest<T>(
   }
 
   const headers = new Headers({ Accept: 'application/json' });
-  if (json !== undefined) headers.set('Content-Type', 'application/json');
+  let body: BodyInit | undefined;
+  if (upload instanceof FormData) {
+    body = upload;
+  } else if (upload) {
+    headers.set('Content-Type', upload.contentType);
+    body = upload.bytes;
+  } else if (json !== undefined) {
+    headers.set('Content-Type', 'application/json');
+    body = JSON.stringify(json);
+  }
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
 
   const controller = new AbortController();
@@ -44,11 +55,12 @@ export async function apiRequest<T>(
   const timeout = setTimeout(cancel, timeoutMs);
 
   try {
-    const response = await fetch(url.toString(), {
+    const request = upload ? expoFetch : fetch;
+    const response = await request(url.toString(), {
       method,
       headers,
       signal: controller.signal,
-      body: json === undefined ? undefined : JSON.stringify(json),
+      body,
       credentials: 'omit',
       redirect: 'error',
     });
@@ -57,8 +69,8 @@ export async function apiRequest<T>(
       throw httpError(response.status, body.data?.code);
     }
 
-    const body = await response.text();
-    const parsed = schema.safeParse(body ? JSON.parse(body) : undefined);
+    const responseBody = await response.text();
+    const parsed = schema.safeParse(responseBody ? JSON.parse(responseBody) : undefined);
     if (!parsed.success) throw new ApiError('invalid-response', 'The server returned an unexpected response.');
 
     return parsed.data;

@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { useRouter } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
 import { Animated, Pressable, View } from 'react-native';
@@ -28,10 +29,13 @@ function evaluation(total: number, successful: number) {
 }
 
 export function ReviewResult({ session, showIpa }: { session: ReviewSession; showIpa?: boolean }) {
+  const router = useRouter();
   const [word, setWord] = useState<Word | null>(null);
   const { dark } = useAppTheme();
   const counts = reviewCounts(session);
   const total = session.wordsReviewedCount;
+  const quizWords = [...new Set(session.reviews.filter(({ performance }) => performance)
+    .map((review) => review.word.word))].slice(0, 20);
   return (
     <View className={`${reviewSurface} bg-blue-50 dark:bg-[#192d4c]`}>
       <View className="flex-row items-center justify-between gap-3">
@@ -63,6 +67,8 @@ export function ReviewResult({ session, showIpa }: { session: ReviewSession; sho
           </View>
         );
       })}
+      {!!quizWords.length && <Button label="Generate quiz for these words" variant="secondary"
+        onPress={() => router.navigate({ pathname: '/quizzes', params: { words: JSON.stringify(quizWords), tab: 'start' } })} />}
       {word && (
         <WordSheet title={word.word} onClose={() => setWord(null)}>
           <View className="rounded-xl bg-[#134686] p-4"><ReviewWordAnswer word={word} showIpa={showIpa} /></View>

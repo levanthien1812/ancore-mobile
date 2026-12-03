@@ -1,6 +1,5 @@
-import { destinations } from '@/features/navigation/destinations';
-import { DestinationScreen } from '@/features/navigation/destination-screen';
+import { TalkScreen } from '@/features/talk/talk-screen';
 
 export default function TalkRoute() {
-  return <DestinationScreen destination={destinations.talk} />;
+  return <TalkScreen />;
 }

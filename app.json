@@ -36,10 +36,17 @@
       ],
       "expo-secure-store",
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Ancore to select an image for your profile preview.",
+          "cameraPermission": false
+        }
+      ],
+      [
         "expo-audio",
         {
-          "microphonePermission": false,
-          "recordAudioAndroid": false,
+          "microphonePermission": "Allow Ancore to record your English practice and transcribe it for the tutor.",
+          "recordAudioAndroid": true,
           "enableBackgroundPlayback": false
         }
       ]

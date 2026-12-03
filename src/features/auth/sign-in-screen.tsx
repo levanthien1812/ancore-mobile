@@ -11,7 +11,8 @@ export function SignInScreen() {
   const { email, status } = useLocalSearchParams<{ email?: string; status?: string }>();
   const notice = status === 'verified'
     ? 'Email verified. You can sign in now.'
-    : status === 'reset' ? 'Password updated. Sign in with your new password.' : undefined;
+    : status === 'reset' ? 'Password updated. Sign in with your new password.'
+      : status === 'email-changed' ? 'Email updated. Sign in and verify your new email address.' : undefined;
 
   return (
     <AuthForm

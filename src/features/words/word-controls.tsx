@@ -1,6 +1,6 @@
 import { SymbolView } from 'expo-symbols';
 import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import type { AppSymbol } from '@/features/navigation/destinations';
@@ -18,6 +18,7 @@ export const wordIcons = {
   sort: { ios: 'arrow.up.arrow.down', android: 'swap_vert', web: 'swap_vert' },
   close: { ios: 'xmark', android: 'close', web: 'close' },
   sound: { ios: 'speaker.wave.2', android: 'volume_up', web: 'volume_up' },
+  refresh: { ios: 'arrow.clockwise', android: 'refresh', web: 'refresh' },
   left: { ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' },
   right: { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' },
   first: { ios: 'chevron.left.2', android: 'first_page', web: 'first_page' },
@@ -44,29 +45,41 @@ export function WordIconButton({ icon, label, onPress, disabled, selected, onBlu
   );
 }
 
-export function WordSheet({ title, children, onClose, open = true, modal = true }: {
-  title: string; children: ReactNode; onClose: () => void; open?: boolean; modal?: boolean;
+export function WordSheet({ title, children, onClose, open = true, modal = true, dismissible = true, blue = false, footer, overlay }: {
+  title: string; children: ReactNode; onClose: () => void; open?: boolean; modal?: boolean; dismissible?: boolean;
+  blue?: boolean; footer?: ReactNode; overlay?: ReactNode;
 }) {
   const theme = useAppTheme();
+  const backgroundAccessibility = overlay ? { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const } : {};
   const content = (
     <SafeAreaView
       edges={['bottom', 'left', 'right']}
       style={{
         width: '100%', maxWidth: 576, alignSelf: 'center', flexShrink: 1,
-        borderTopLeftRadius: 16, borderTopRightRadius: 16, backgroundColor: theme.colors.card,
+        borderTopLeftRadius: 16, borderTopRightRadius: 16,
+        backgroundColor: blue ? (theme.dark ? '#173b69' : '#134686') : theme.colors.card,
       }}>
-      <View className="flex-row items-center justify-between gap-2 border-b border-light-border px-4 py-1 dark:border-dark-border">
-        <AppText variant="heading" accessibilityRole="header" className="flex-1">{title}</AppText>
-        <WordIconButton icon="close" label="Close" onPress={onClose} />
+      <View {...backgroundAccessibility} style={blue ? sheetStyles.blueHeader : undefined}
+        className={blue ? undefined : 'flex-row items-center justify-between gap-2 border-b border-light-border px-4 py-1 dark:border-dark-border'}>
+        {blue
+          ? <Text accessibilityRole="header" style={sheetStyles.blueTitle}>{title}</Text>
+          : <AppText variant="heading" accessibilityRole="header" className="flex-1">{title}</AppText>}
+        {dismissible && (blue
+          ? <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={sheetStyles.close}>
+            <SymbolView name={wordIcons.close} tintColor="#fff" size={18} accessible={false} />
+          </TouchableOpacity>
+          : <WordIconButton icon="close" label="Close" onPress={onClose} />)}
       </View>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16 }}>
+      <ScrollView {...backgroundAccessibility} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16 }}>
         {children}
       </ScrollView>
+      {footer && <View {...backgroundAccessibility}>{footer}</View>}
+      {overlay}
     </SafeAreaView>
   );
   if (!modal) return content;
   return (
-    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={open} transparent animationType="slide" onRequestClose={() => { if (dismissible) onClose(); }}>
       <KeyboardAvoidingView
         style={{ flex: 1, justifyContent: 'flex-end', paddingTop: 56, backgroundColor: '#0006' }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -75,6 +88,12 @@ export function WordSheet({ title, children, onClose, open = true, modal = true 
     </Modal>
   );
 }
+
+const sheetStyles = StyleSheet.create({
+  blueHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 6 },
+  blueTitle: { flex: 1, color: '#fff', fontSize: 18, fontWeight: '600' },
+  close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+});
 
 type Option<T> = T | { value: T; label: string };
 

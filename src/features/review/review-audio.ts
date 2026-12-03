@@ -2,11 +2,15 @@ import { useAudioPlayer } from 'expo-audio';
 import { useFocusEffect } from 'expo-router';
 import * as Speech from 'expo-speech';
 import { useCallback } from 'react';
+import { useDevicePreferences } from '@/shared/preferences/device-preferences';
 
 import type { ReviewFeedback } from './use-review-session';
 
 export function pronounce(word: string) {
-  void Speech.stop().then(() => Speech.speak(word, { language: 'en-US' })).catch(() => {});
+  if (!useDevicePreferences.getState().audio) return;
+  void Speech.stop().then(() => {
+    if (useDevicePreferences.getState().audio) Speech.speak(word, { language: 'en-US' });
+  }).catch(() => {});
 }
 
 export function useReviewAudio() {
@@ -20,7 +24,8 @@ export function useReviewAudio() {
   }, []));
 
   return useCallback((value: ReviewFeedback) => {
+    if (!useDevicePreferences.getState().audio) return;
     const player = { start, remembered, forgotten, finished }[value];
-    void player.seekTo(0).then(() => player.play()).catch(() => {});
+    void player.seekTo(0).then(() => { if (useDevicePreferences.getState().audio) player.play(); }).catch(() => {});
   }, [start, remembered, forgotten, finished]);
 }

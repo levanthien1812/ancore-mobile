@@ -8,6 +8,7 @@ import { MasteryBadge } from '@/features/words/word-card';
 import type { Word } from '@/features/words/word-contract';
 import { WordIconButton, WordSheet } from '@/features/words/word-controls';
 import { displayWordText, formatPronunciation } from '@/features/words/word-list-model';
+import { WordMeaningPanel } from '@/features/words/word-meaning-panel';
 import { Button } from '@/shared/ui/button';
 import { AppText } from '@/shared/ui/text';
 
@@ -77,29 +78,7 @@ export function ReviewWordAnswer({ word, showIpa = true }: { word: Word; showIpa
     <View className="gap-3">
       <WordHeading word={word} showIpa={showIpa} />
       <View className="items-center"><MasteryBadge value={word.masteryLevel} /></View>
-      {current && (
-        <View className="gap-2 rounded-xl border border-white/30 bg-white/5 p-3">
-          {current.partOfSpeech && <Text className="text-sm font-semibold text-blue-100">{current.partOfSpeech}</Text>}
-          {current.guideWord && <Text className="font-bold text-[#ffd675]">{current.guideWord.toUpperCase()}</Text>}
-          <Text className="text-xl font-bold text-white">{displayWordText(current.definition)}</Text>
-          {current.examples.some((example) => example.trim()) && (
-            <View className="gap-1 border-t border-white/25 pt-2">
-              <Text className="font-semibold text-white">Examples</Text>
-              {current.examples.filter((example) => example.trim()).map((example, index) => (
-                <Text key={index} className="italic text-blue-100">{displayWordText(example)}</Text>
-              ))}
-            </View>
-          )}
-          {[
-            ['Synonyms', current.synonyms], ['Antonyms', current.antonyms], ['Usage notes', current.usageNotes],
-          ].map(([label, text]) => text && (
-            <View key={label} className="gap-1 border-t border-white/25 pt-2">
-              <Text className="font-semibold text-white">{label}</Text>
-              <Text className="text-blue-100">{displayWordText(text)}</Text>
-            </View>
-          ))}
-        </View>
-      )}
+      {current && <WordMeaningPanel meaning={current} word={word.word} />}
       {word.meanings.length > 1 && (
         <View className="flex-row items-center justify-between gap-2">
           <WordIconButton icon="left" label="Previous meaning" onPress={() => setMeaningIndex(meaningIndex - 1)}

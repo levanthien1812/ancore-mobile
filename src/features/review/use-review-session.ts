@@ -3,6 +3,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
+import { invalidateDashboard } from '@/features/home/dashboard-api';
 import type { Word } from '@/features/words/word-contract';
 import { wordQueryKey } from '@/features/words/use-words';
 import { ApiError, getErrorMessage } from '@/shared/api/api-error';
@@ -82,6 +83,7 @@ export function useReviewSession(userId: string, feedback: (value: ReviewFeedbac
     reviewApi.finish(sessionId, seconds) });
 
   function invalidate(words = false) {
+    void invalidateDashboard(client, userId);
     void client.invalidateQueries({ queryKey: reviewKey(userId) });
     if (words) void client.invalidateQueries({ queryKey: wordQueryKey(userId) });
   }

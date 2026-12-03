@@ -5,13 +5,16 @@ import { Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useSessionStore } from '@/features/auth/session-store';
+import { NotificationButton } from '@/features/notifications/notification-button';
 import { useAppTheme } from '@/shared/theme/theme';
+import { HeaderAction, headerActionIconSize } from '@/shared/ui/header-action';
 
 type AppHeaderProps = { title?: string; goBack?: () => void };
 
 export function AppHeader({ title, goBack }: AppHeaderProps) {
   const theme = useAppTheme();
-  const name = useSessionStore(({ state }) => state.status === 'signedIn' ? state.user.name : null);
+  const user = useSessionStore(({ state }) => state.status === 'signedIn' ? state.user : null);
+  const name = user?.name;
   const initials = name?.trim().split(/\s+/).filter(Boolean).slice(0, 2)
     .map((part) => Array.from(part)[0]).join('').toUpperCase();
 
@@ -25,7 +28,7 @@ export function AppHeader({ title, goBack }: AppHeaderProps) {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Back"
-              className="-ml-2 h-11 w-11 items-center justify-center rounded-full active:opacity-70"
+              className="h-11 w-11 items-center justify-center rounded-full active:opacity-70"
               onPress={goBack ?? (() => router.replace('/'))}>
               <SymbolView
                 accessible={false}
@@ -40,7 +43,7 @@ export function AppHeader({ title, goBack }: AppHeaderProps) {
               className="flex-1 text-center text-lg font-semibold text-light-text dark:text-dark-text">
               {title}
             </Text>
-            <View className="w-9" />
+            {user ? <NotificationButton key={user.id} userId={user.id} /> : <View className="w-11" />}
           </>
         ) : (
           <>
@@ -59,27 +62,27 @@ export function AppHeader({ title, goBack }: AppHeaderProps) {
                 </View>
               </Pressable>
             </Link>
-            <Link href="/account" asChild>
-              <Pressable
-                accessibilityRole="link"
-                accessibilityLabel="Account"
-                className="h-11 w-11 items-center justify-center rounded-full bg-[#e7efff] active:opacity-75 dark:bg-[#233660]">
-                {initials ? (
-                  <Text
-                    numberOfLines={1}
-                    className="text-sm font-bold text-light-primary dark:text-dark-primary">
-                    {initials}
-                  </Text>
-                ) : (
-                  <SymbolView
-                    accessible={false}
-                    name={{ ios: 'person.crop.circle', android: 'account_circle', web: 'account_circle' }}
-                    tintColor={theme.colors.primary}
-                    size={25}
-                  />
-                )}
-              </Pressable>
-            </Link>
+            <View className="flex-row items-center gap-2">
+              {user && <NotificationButton key={user.id} userId={user.id} />}
+              <Link href="/account" asChild>
+                <HeaderAction accessibilityRole="link" accessibilityLabel="Account">
+                  {initials ? (
+                    <Text
+                      numberOfLines={1}
+                      className="text-sm font-bold text-light-primary dark:text-dark-primary">
+                      {initials}
+                    </Text>
+                  ) : (
+                    <SymbolView
+                      accessible={false}
+                      name={{ ios: 'person.crop.circle', android: 'account_circle', web: 'account_circle' }}
+                      tintColor={theme.colors.primary}
+                      size={headerActionIconSize}
+                    />
+                  )}
+                </HeaderAction>
+              </Link>
+            </View>
           </>
         )}
       </View>

@@ -4,7 +4,7 @@ import type { ComponentProps } from 'react';
 export type AppSymbol = ComponentProps<typeof SymbolView>['name'];
 
 export type Destination = {
-  href: '/words' | '/review' | '/quizzes' | '/notes' | '/talk' | '/activities';
+  href: '/words' | '/review' | '/quizzes' | '/notes' | '/talk' | '/activities' | '/settings';
   title: string;
   description: string;
   symbol: AppSymbol;
@@ -57,7 +57,14 @@ export const destinations = {
     symbol: { ios: 'chart.bar', android: 'bar_chart', web: 'bar_chart' },
     tone: 'mint',
   },
+  settings: {
+    href: '/settings',
+    title: 'Settings',
+    description: 'Manage your learning preferences and reminders.',
+    symbol: { ios: 'gearshape', android: 'settings', web: 'settings' },
+    tone: 'blue',
+  },
 } as const satisfies Record<string, Destination>;
 
 export const studyDestinations = [destinations.words, destinations.review, destinations.quizzes];
-export const moreDestinations = [destinations.notes, destinations.talk, destinations.activities];
+export const moreDestinations = [destinations.notes, destinations.talk, destinations.activities, destinations.settings];

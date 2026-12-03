@@ -16,9 +16,11 @@ export default function AppLayout() {
     }}>
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="account" options={{ title: 'Account' }} />
+      <Stack.Screen name="settings" options={{ title: 'Settings' }} />
       <Stack.Screen name="notes" options={{ title: destinations.notes.title }} />
       <Stack.Screen name="talk" options={{ title: destinations.talk.title }} />
       <Stack.Screen name="activities" options={{ title: destinations.activities.title }} />
+      <Stack.Screen name="quizzes/[quizId]" options={{ title: 'Quiz' }} />
     </Stack>
   );
 }

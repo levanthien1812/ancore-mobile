@@ -1,6 +1,1 @@
-import { destinations } from '@/features/navigation/destinations';
-import { DestinationScreen } from '@/features/navigation/destination-screen';
-
-export default function ActivitiesRoute() {
-  return <DestinationScreen destination={destinations.activities} />;
-}
+export { ActivitiesScreen as default } from '@/features/activities/activities-screen';

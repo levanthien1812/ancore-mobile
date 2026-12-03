@@ -1,9 +1,10 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getStringAsync, StringFormat } from 'expo-clipboard';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { getErrorMessage } from '@/shared/api/api-error';
+import { refreshNotifications } from '@/features/notifications/notification-api';
 import { Button } from '@/shared/ui/button';
 import { Field } from '@/shared/ui/field';
 import { AppText } from '@/shared/ui/text';
@@ -59,6 +60,7 @@ function MeaningFields({ index, meaning, count, type, change, remove, makePrimar
 export function WordEditor({ initial, userId, close, saved }: {
   initial: WordDraft; userId: string; close: () => void; saved: () => Promise<void>;
 }) {
+  const client = useQueryClient();
   const [draft, setDraft] = useState(initial);
   const [wordInputFocused, setWordInputFocused] = useState(false);
   const [error, setError] = useState('');
@@ -79,7 +81,14 @@ export function WordEditor({ initial, userId, close, saved }: {
     enabled: !initial.id && wordInputFocused && lookup.length > 1 && !existing.data,
   });
   const duplicate = lookup === text && existing.data?.id !== draft.id ? existing.data : null;
-  const save = useMutation({ mutationFn: wordApi.save, onSuccess: saved, onError: (cause) => setError(getErrorMessage(cause)) });
+  const save = useMutation({
+    mutationFn: wordApi.save,
+    onSuccess: () => {
+      if (!initial.id) void refreshNotifications(client, userId);
+      return saved();
+    },
+    onError: (cause) => setError(getErrorMessage(cause)),
+  });
   const populate = useMutation({
     mutationFn: async (input: { kind: 'paste' } | { kind: 'ai'; index?: number }) => {
       if (input.kind === 'ai') {

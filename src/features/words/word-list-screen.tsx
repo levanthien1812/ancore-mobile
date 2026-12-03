@@ -6,7 +6,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { create } from 'zustand';
 
 import { useSessionStore } from '@/features/auth/session-store';
+import { invalidateDashboard } from '@/features/home/dashboard-api';
 import { getErrorMessage } from '@/shared/api/api-error';
+import { useDevicePreferences } from '@/shared/preferences/device-preferences';
 import { useAppTheme } from '@/shared/theme/theme';
 import { Button } from '@/shared/ui/button';
 import { AppText } from '@/shared/ui/text';
@@ -115,12 +117,15 @@ function Library({ userId }: { userId: string }) {
         setSelecting(false);
         setDialog(null);
       }
-      await client.invalidateQueries({ queryKey: key });
+      await Promise.all([client.invalidateQueries({ queryKey: key }), invalidateDashboard(client, userId)]);
     },
   });
 
   const pronounce = useCallback((word: string) => {
-    void Speech.stop().then(() => Speech.speak(word, { language: 'en-US' })).catch(() => {
+    if (!useDevicePreferences.getState().audio) return;
+    void Speech.stop().then(() => {
+      if (useDevicePreferences.getState().audio) Speech.speak(word, { language: 'en-US' });
+    }).catch(() => {
       setError('Pronunciation audio is unavailable.');
     });
   }, []);
@@ -267,7 +272,11 @@ function Library({ userId }: { userId: string }) {
       )}
       {dialog?.kind === 'editor' && (
         <WordEditor initial={dialog.draft} userId={userId} close={close}
-          saved={async () => { setDialog(null); go(0); await client.invalidateQueries({ queryKey: key }); }} />
+          saved={async () => {
+            setDialog(null);
+            go(0);
+            await Promise.all([client.invalidateQueries({ queryKey: key }), invalidateDashboard(client, userId)]);
+          }} />
       )}
       {dialog?.kind === 'collections' && <WordCollections userId={userId} close={close} add={add} />}
       {dialog?.kind === 'mastery' && (

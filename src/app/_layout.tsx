@@ -7,6 +7,7 @@ import { ActivityIndicator, AppState, View } from 'react-native';
 
 import { useSessionStore } from '@/features/auth/session-store';
 import { QueryProvider } from '@/shared/query/query-provider';
+import { AppPreferences } from '@/shared/preferences/app-preferences';
 import { useAppTheme } from '@/shared/theme/theme';
 import { Button } from '@/shared/ui/button';
 import { Screen } from '@/shared/ui/screen';
@@ -74,6 +75,7 @@ export default function RootLayout() {
   return (
     <ThemeProvider value={theme}>
       <QueryProvider>
+        <AppPreferences />
         <StatusBar style={theme.dark ? 'light' : 'dark'} />
         <RootNavigator />
       </QueryProvider>
