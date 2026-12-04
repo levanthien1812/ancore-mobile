@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import type { Meaning } from './word-contract';
-import { IconCircle, type DetailIconName } from './word-detail-icons';
+import { wordCreationMethodLabels, type Meaning, type WordCreationMethod } from './word-contract';
+import { DetailIcon, IconCircle, type DetailIconName } from './word-detail-icons';
 import { displayWordText } from './word-list-model';
 
 function exampleParts(example: string, word: string) {
@@ -23,6 +23,9 @@ function exampleParts(example: string, word: string) {
 }
 
 const chips = (text?: string | null) => displayWordText(text ?? '').split(',').map((item) => item.trim()).filter(Boolean);
+const creationMethodIcons: Record<WordCreationMethod, DetailIconName> = {
+  MANUAL: 'edit', AI_GENERATED: 'sparkle', DICTIONARY_API: 'globe', CAMBRIDGE_IMPORT: 'dictionary',
+};
 
 function MeaningSection({ name, title, color, children }: {
   name: DetailIconName; title: string; color: string; children: ReactNode;
@@ -42,7 +45,9 @@ function Chips({ items }: { items: string[] }) {
   </View>;
 }
 
-export function WordMeaningPanel({ meaning, word, footer }: { meaning: Meaning; word: string; footer?: ReactNode }) {
+export function WordMeaningPanel({ meaning, word, creationMethod, footer }: {
+  meaning: Meaning; word: string; creationMethod?: WordCreationMethod; footer?: ReactNode;
+}) {
   const examples = meaning.examples.map((example) => displayWordText(example).trim()).filter(Boolean);
   const synonyms = chips(meaning.synonyms);
   const antonyms = chips(meaning.antonyms);
@@ -50,11 +55,17 @@ export function WordMeaningPanel({ meaning, word, footer }: { meaning: Meaning; 
   const part = meaning.partOfSpeech?.trim();
   const guide = meaning.guideWord?.trim();
   return <View style={styles.card}>
-    {(Boolean(part) || Boolean(guide)) && <Text style={styles.metadata}>
-      {!!part && <Text style={styles.part}>{part}</Text>}
-      {!!part && !!guide && <Text style={styles.dot}>{'  ·  '}</Text>}
-      {!!guide && <Text style={styles.guide}>[{guide.toUpperCase()}]</Text>}
-    </Text>}
+    {(part || guide || creationMethod) && <View style={styles.heading}>
+      {!!(part || guide) && <Text style={styles.metadata}>
+        {!!part && <Text style={styles.part}>{part}</Text>}
+        {!!part && !!guide && <Text style={styles.dot}>{'  ·  '}</Text>}
+        {!!guide && <Text style={styles.guide}>[{guide.toUpperCase()}]</Text>}
+      </Text>}
+      {creationMethod && <View style={[styles.chip, styles.creationMethod]}>
+        <DetailIcon name={creationMethodIcons[creationMethod]} size={12} color="#dbeafe" />
+        <Text style={styles.creationMethodLabel}>{wordCreationMethodLabels[creationMethod]}</Text>
+      </View>}
+    </View>}
     <Text style={styles.definition}>{displayWordText(meaning.definition)}</Text>
     {examples.length > 0 && <>
       <View style={styles.divider} />
@@ -90,7 +101,10 @@ export function WordMeaningPanel({ meaning, word, footer }: { meaning: Meaning; 
 
 const styles = StyleSheet.create({
   card: { padding: 16, borderRadius: 8, backgroundColor: '#ffffff0d', borderColor: '#ffffff66', borderWidth: 1 },
-  metadata: { marginBottom: 2, fontSize: 16 },
+  heading: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'flex-end', gap: 8, marginBottom: 2 },
+  metadata: { flex: 1, minWidth: 0, fontSize: 16 },
+  creationMethod: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 },
+  creationMethodLabel: { color: '#dbeafe', flexShrink: 1, fontSize: 11, fontWeight: '600' },
   part: { color: '#93c5fd', fontWeight: '700' },
   dot: { color: '#ffffff80' },
   guide: { color: '#d8b4fe', fontSize: 14, fontWeight: '700' },

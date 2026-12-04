@@ -1,8 +1,11 @@
-import type { Mastery, Word } from './word-contract';
+import type { Mastery, Word, WordCreationMethod } from './word-contract';
 
 export const defaultSearchFields = { word: true, definitions: true, usageNotes: false, examples: false };
 export type SearchFields = typeof defaultSearchFields;
-export type Filters = { masteryLevel?: Mastery; cefr?: string; partOfSpeech?: string; type?: string; highlighted?: boolean };
+export type Filters = {
+  masteryLevel?: Mastery; cefr?: string; partOfSpeech?: string; type?: string; highlighted?: boolean;
+  creationMethods?: WordCreationMethod[];
+};
 export type WordSort = 'createdAt' | 'word' | 'type' | 'highlighted' | 'masteryLevel' | 'cefrLevel';
 export type Sorting = { key: WordSort; descending: boolean };
 export const defaultSorting: Sorting = { key: 'createdAt', descending: true };

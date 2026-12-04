@@ -45,9 +45,9 @@ export function WordIconButton({ icon, label, onPress, disabled, selected, onBlu
   );
 }
 
-export function WordSheet({ title, children, onClose, open = true, modal = true, dismissible = true, blue = false, footer, overlay }: {
+export function WordSheet({ title, children, onClose, open = true, modal = true, dismissible = true, blue = false, footer, overlay, scrollKey }: {
   title: string; children: ReactNode; onClose: () => void; open?: boolean; modal?: boolean; dismissible?: boolean;
-  blue?: boolean; footer?: ReactNode; overlay?: ReactNode;
+  blue?: boolean; footer?: ReactNode; overlay?: ReactNode; scrollKey?: string;
 }) {
   const theme = useAppTheme();
   const backgroundAccessibility = overlay ? { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const } : {};
@@ -70,7 +70,7 @@ export function WordSheet({ title, children, onClose, open = true, modal = true,
           </TouchableOpacity>
           : <WordIconButton icon="close" label="Close" onPress={onClose} />)}
       </View>
-      <ScrollView {...backgroundAccessibility} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16 }}>
+      <ScrollView key={scrollKey} {...backgroundAccessibility} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16 }}>
         {children}
       </ScrollView>
       {footer && <View {...backgroundAccessibility}>{footer}</View>}
