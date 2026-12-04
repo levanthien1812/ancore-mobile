@@ -2,7 +2,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 
 import { wordApi } from './word-api';
-import { fetchSize, type Word } from './word-contract';
+import { fetchSize, type Word, type WordCreationMethod } from './word-contract';
 
 export const wordQueryKey = (userId: string) => ['words', userId] as const;
 
@@ -15,11 +15,11 @@ export function useWordDebounce(value: string, delay: number) {
   return debounced;
 }
 
-export function useWords(userId: string, needsAll: boolean) {
+export function useWords(userId: string, needsAll: boolean, creationMethods?: WordCreationMethod[]) {
   const key = wordQueryKey(userId);
   const pages = useInfiniteQuery({
-    queryKey: [...key, 'pages'],
-    queryFn: ({ pageParam, signal }) => wordApi.list(pageParam, signal),
+    queryKey: [...key, 'pages', creationMethods],
+    queryFn: ({ pageParam, signal }) => wordApi.list(pageParam, signal, creationMethods),
     initialPageParam: 1,
     getNextPageParam: (last, loaded) => {
       const loadedCount = loaded.reduce((count, page) => count + page.words.length, 0);
@@ -32,14 +32,14 @@ export function useWords(userId: string, needsAll: boolean) {
     return [...unique.values()];
   }, [pages.data]);
   const all = useQuery<Word[]>({
-    queryKey: [...key, 'all'],
+    queryKey: [...key, 'all', creationMethods],
     enabled: (query) => !!pages.hasNextPage && (needsAll || query.state.data !== undefined),
     queryFn: async ({ signal }) => {
       const result = new Map<string, Word>();
       let page = 1;
       let totalCount: number;
       do {
-        const batch = await wordApi.list(page, signal);
+        const batch = await wordApi.list(page, signal, creationMethods);
         totalCount = batch.totalCount;
         for (const word of batch.words) result.set(word.id, word);
         if (batch.words.length < fetchSize) break;

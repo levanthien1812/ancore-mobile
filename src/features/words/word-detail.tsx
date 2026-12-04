@@ -113,7 +113,7 @@ export function WordDetail({ word, userId, close, edit, remove, patch, pronounce
           </View>
         </View>
         {current && <View {...swipe.panHandlers}>
-          <WordMeaningPanel word={word.word} meaning={current} footer={count > 1 && (
+          <WordMeaningPanel word={word.word} meaning={current} creationMethod={word.creationMethod} footer={count > 1 && (
             <View style={styles.meaningNavigation}>
               <Text style={styles.position} accessibilityLiveRegion="polite">Meaning {active + 1} of {count}</Text>
               <DetailIconButton name="previous" label="Previous meaning" onPress={() => setIndex(active - 1)} disabled={!canPrevious} />

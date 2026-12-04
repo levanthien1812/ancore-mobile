@@ -90,8 +90,9 @@ function Library({ userId }: { userId: string }) {
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [error, setError] = useState('');
   const text = useWordDebounce(query, 800);
-  const hasCriteria = !!text.trim() || Object.values(filters).some(Boolean) || sort.key !== 'createdAt' || !sort.descending;
-  const { pages, all, hasMore, words } = useWords(userId, wantsAll || hasCriteria);
+  const { creationMethods, ...localFilters } = filters;
+  const hasCriteria = !!text.trim() || Object.values(localFilters).some(Boolean) || sort.key !== 'createdAt' || !sort.descending;
+  const { pages, all, hasMore, words } = useWords(userId, wantsAll || hasCriteria, creationMethods);
   const total = pages.data?.pages[0]?.totalCount;
   const waitingForAll = all.isFetching && !!hasMore;
   const results = useMemo(() => getVisibleWords(words, query, search, filters, sort), [words, query, search, filters, sort]);
@@ -230,7 +231,7 @@ function Library({ userId }: { userId: string }) {
           <View className="min-h-36 items-center justify-center gap-2 rounded-lg border border-light-border bg-light-surface p-4 dark:border-dark-border dark:bg-dark-surface">
             <AppText variant="heading">No words found.</AppText>
             <AppText variant="muted" className="text-center">
-              {total === 0 ? 'Add a word or explore a collection to get started.' : 'Try adjusting your search or filters.'}
+              {total === 0 && creationMethods === undefined ? 'Add a word or explore a collection to get started.' : 'Try adjusting your search or filters.'}
             </AppText>
           </View>
         ) : undefined}

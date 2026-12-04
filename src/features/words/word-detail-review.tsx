@@ -9,9 +9,10 @@ const historyDate = new Intl.DateTimeFormat('en-US', { day: '2-digit', month: 's
 const duration = (hours: number) => `${Math.floor(hours / 24)}d ${hours % 24}h`;
 
 export function WordReviewStats({ addedAt, data, loading, error, showHistory, retry }: {
-  addedAt: string; data?: ReviewInfo; loading: boolean; error?: string; showHistory: () => void; retry: () => void;
+  addedAt: string; data?: ReviewInfo; loading: boolean; error?: string;
+  showHistory: () => void; retry: () => void;
 }) {
-  const items: { label: string; value: string; name: DetailIconName; interactive?: boolean }[] = [];
+  const items: { label: string; value: string; name: DetailIconName; interactive?: boolean; isWordMetadata?: boolean }[] = [];
   if (data?.nextReviewIn && data.nextReviewIn > 0) {
     items.push({ label: 'Review in', value: duration(data.nextReviewIn), name: 'calendar' });
   }
@@ -25,7 +26,7 @@ export function WordReviewStats({ addedAt, data, loading, error, showHistory, re
   if (data?.lastReviewAt) {
     items.push({ label: 'Last Review', value: shortDate.format(new Date(data.lastReviewAt)), name: 'clock' });
   }
-  items.push({ label: 'Added At', value: shortDate.format(new Date(addedAt)), name: 'plus' });
+  items.push({ label: 'Added At', value: shortDate.format(new Date(addedAt)), name: 'plus', isWordMetadata: true });
 
   return <View style={styles.stats} accessibilityLabel="Review statistics">
     <ScrollView horizontal nestedScrollEnabled keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}
@@ -38,7 +39,7 @@ export function WordReviewStats({ addedAt, data, loading, error, showHistory, re
               <Text style={styles.caption}>{item.label}</Text>
               {item.interactive && <DetailIcon name="info" size={14} color="#93c5fd" />}
             </View>
-            {loading
+            {loading && !item.isWordMetadata
               ? <View style={styles.skeleton} accessible={false} />
               : <Text style={styles.value}>{item.value}</Text>}
           </View>

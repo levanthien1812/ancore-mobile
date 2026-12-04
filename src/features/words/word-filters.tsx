@@ -5,7 +5,10 @@ import { useAppTheme } from '@/shared/theme/theme';
 import palette from '@/shared/theme/palette.json';
 import { Button } from '@/shared/ui/button';
 
-import { cefrLevels, masteryLevels, pageSizes, phraseParts, wordParts, wordTypes, type Mastery } from './word-contract';
+import {
+  cefrLevels, masteryLevels, pageSizes, phraseParts, wordCreationMethodLabels, wordCreationMethods, wordParts, wordTypes,
+  type Mastery,
+} from './word-contract';
 import { WordChoices, WordIconButton, WordSheet, wordIcons } from './word-controls';
 import type { Filters, SearchFields, Sorting } from './word-list-model';
 
@@ -78,6 +81,7 @@ export function WordFilterSheet({ panel, close, filters, setFilters, search, set
 }) {
   const title = { filters: 'Filter words', search: 'Search fields', sort: 'Sort words', pageSize: 'Rows per page' }[panel];
   const all = { value: '', label: 'Any' };
+  const selectedCreationMethods = filters.creationMethods ?? wordCreationMethods;
   return (
     <WordSheet title={title} onClose={close}>
       <View className="gap-4">
@@ -92,6 +96,23 @@ export function WordFilterSheet({ panel, close, filters, setFilters, search, set
             <WordChoices label="Type" value={filters.type ?? ''} options={[all, ...wordTypes]} onChange={(type) => setFilters({ ...filters, type })} />
             <WordChoices label="Highlighted" value={filters.highlighted ? 'yes' : ''} options={[all, { value: 'yes', label: 'Highlighted only' }]}
               onChange={(value) => setFilters({ ...filters, highlighted: value === 'yes' })} />
+            <View>
+              <Text className="text-sm font-semibold text-light-text dark:text-dark-text">Creation method</Text>
+              {wordCreationMethods.map((method) => {
+                const checked = selectedCreationMethods.includes(method);
+                return (
+                  <Pressable key={method} accessibilityRole="checkbox" accessibilityState={{ checked }}
+                    className="min-h-11 flex-row items-center gap-3" onPress={() => {
+                      const next = wordCreationMethods.filter((value) =>
+                        value === method ? !checked : selectedCreationMethods.includes(value));
+                      setFilters({ ...filters, creationMethods: next.length === wordCreationMethods.length ? undefined : next });
+                    }}>
+                    <Text className="text-base font-semibold text-[#134686] dark:text-dark-primary">{checked ? '☑' : '☐'}</Text>
+                    <Text className="text-base text-light-text dark:text-dark-text">{wordCreationMethodLabels[method]}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
             <Button label="Clear filters" variant="secondary" onPress={() => setFilters({})} />
           </>
         )}

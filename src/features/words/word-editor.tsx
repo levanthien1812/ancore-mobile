@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getStringAsync, StringFormat } from 'expo-clipboard';
-import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Keyboard, Pressable, Text, View } from 'react-native';
 
 import { getErrorMessage } from '@/shared/api/api-error';
 import { refreshNotifications } from '@/features/notifications/notification-api';
@@ -10,14 +10,34 @@ import { Field } from '@/shared/ui/field';
 import { AppText } from '@/shared/ui/text';
 
 import { wordApi } from './word-api';
+import { applyDictionaryMeanings, dictionaryFields, dictionaryPronunciationChoice, type DictionaryResult } from './dictionary-contract';
+import { DictionaryMeaningPicker, type DictionarySelection } from './dictionary-meaning-picker';
 import { cefrLevels, masteryLevels, phraseParts, wordInput, wordParts, wordTypes, type Meaning, type WordDraft } from './word-contract';
 import { WordChoices, WordSheet } from './word-controls';
 import { useWordDebounce, wordQueryKey } from './use-words';
 
 const newMeaning = (): Meaning => ({ definition: '', examples: [] });
+type ImportedDictionaryMeaning = { result: DictionaryResult; meaning: Meaning; pronunciationId?: string };
+type DictionaryPicker = {
+  result: DictionaryResult;
+  selection: DictionarySelection;
+  imported?: ImportedDictionaryMeaning;
+};
+
+function openDictionaryPicker(result: DictionaryResult, imported?: ImportedDictionaryMeaning): DictionaryPicker {
+  const [meaning] = result.meanings;
+  return {
+    result, imported,
+    selection: {
+      checked: new Set(imported ? [meaning.id] : []),
+      pronunciations: imported?.pronunciationId === undefined ? {} : { [meaning.id]: imported.pronunciationId },
+    },
+  };
+}
+
 export const newWord = (word = ''): WordDraft => ({
   word, type: word.includes(' ') ? 'Phrase' : 'Word',
-  masteryLevel: 'New', highlighted: false, meanings: [newMeaning()],
+  masteryLevel: 'New', creationMethod: 'MANUAL', highlighted: false, meanings: [newMeaning()],
 });
 
 function MeaningFields({ index, meaning, count, type, change, remove, makePrimary, generate }: {
@@ -67,9 +87,15 @@ export function WordEditor({ initial, userId, close, saved }: {
   const [meaningRevision, setMeaningRevision] = useState(0);
   const [meaningAi, setMeaningAi] = useState<number | null>(null);
   const [replaceMeanings, setReplaceMeanings] = useState(false);
+  const dictionaryRequest = useRef<AbortController | null>(null);
+  const [dictionaryLoading, setDictionaryLoading] = useState(false);
+  const [dictionaryNotice, setDictionaryNotice] = useState('');
+  const [dictionaryPicker, setDictionaryPicker] = useState<DictionaryPicker>();
+  const [importedDictionaryMeaning, setImportedDictionaryMeaning] = useState<ImportedDictionaryMeaning>();
   const text = draft.word.trim();
   const lookup = useWordDebounce(text, 450);
   const key = wordQueryKey(userId);
+  useEffect(() => () => dictionaryRequest.current?.abort(), []);
   const existing = useQuery({
     queryKey: [...key, 'exists', lookup],
     queryFn: ({ signal }) => wordApi.exists(lookup, signal),
@@ -78,7 +104,7 @@ export function WordEditor({ initial, userId, close, saved }: {
   const suggestions = useQuery({
     queryKey: [...key, 'suggest', lookup],
     queryFn: ({ signal }) => wordApi.suggest(lookup, signal),
-    enabled: !initial.id && wordInputFocused && lookup.length > 1 && !existing.data,
+    enabled: !draft.id && wordInputFocused && lookup.length > 1 && !existing.data,
   });
   const duplicate = lookup === text && existing.data?.id !== draft.id ? existing.data : null;
   const save = useMutation({
@@ -103,10 +129,15 @@ export function WordEditor({ initial, userId, close, saved }: {
       }
       return { ...await wordApi.import(html), append: false };
     },
-    onSuccess: ({ append, meanings, tags, word }) => {
+    onSuccess: ({ append, meanings, tags, word }, input) => {
+      if (!meanings.length) {
+        setError('No meanings were found.');
+        return;
+      }
       setDraft((current) => ({
         ...current, word: current.id ? current.word : word, tags: tags ?? current.tags,
         type: current.id ? current.type : word.includes(' ') ? 'Phrase' : 'Word',
+        creationMethod: current.id ? current.creationMethod : input.kind === 'ai' ? 'AI_GENERATED' : 'CAMBRIDGE_IMPORT',
         meanings: append ? [...current.meanings, ...meanings] : meanings,
       }));
       setMeaningRevision((version) => version + 1);
@@ -116,8 +147,88 @@ export function WordEditor({ initial, userId, close, saved }: {
   });
   const busy = save.isPending || populate.isPending;
 
+  function dismissDictionary() {
+    dictionaryRequest.current?.abort();
+    setDictionaryLoading(false);
+    setDictionaryNotice('');
+    setDictionaryPicker(undefined);
+    setImportedDictionaryMeaning(undefined);
+  }
+
   function changeWord(word: string) {
+    dismissDictionary();
     setDraft((current) => ({ ...current, word, type: word.trim().includes(' ') ? 'Phrase' : 'Word' }));
+  }
+
+  function applyDictionary(word: string, meanings: Meaning[]) {
+    setDraft((current) => applyDictionaryMeanings(current, word, meanings));
+    setMeaningRevision((version) => version + 1);
+    setMeaningAi(null);
+  }
+
+  async function selectSuggestedWord(suggestion: string) {
+    changeWord(suggestion);
+    setWordInputFocused(false);
+    Keyboard.dismiss();
+
+    const word = suggestion.trim().toLowerCase();
+    const request = new AbortController();
+    dictionaryRequest.current = request;
+    setDictionaryLoading(true);
+    try {
+      const result = await client.fetchQuery({
+        queryKey: ['free-dictionary', userId, word],
+        queryFn: ({ signal }) => wordApi.dictionary(word, signal),
+        staleTime: 30 * 60_000,
+        gcTime: 60 * 60_000,
+        retry: false,
+      });
+      if (request.signal.aborted) return;
+      const [first] = result.meanings;
+      if (!first) {
+        setDictionaryNotice('No dictionary meanings found. You can still add the word manually.');
+      } else if (result.meanings.length === 1) {
+        const meaning = dictionaryFields(first);
+        const imported = { result, meaning };
+        applyDictionary(word, [meaning]);
+        if (first.sources.length || first.pronunciations.length) {
+          setImportedDictionaryMeaning(imported);
+          if (!first.preferredPronunciationId && first.pronunciations.length > 1) {
+            setDictionaryPicker(openDictionaryPicker(result, imported));
+          }
+        }
+      } else {
+        setDictionaryPicker(openDictionaryPicker(result));
+      }
+    } catch {
+      if (!request.signal.aborted) {
+        setDictionaryNotice('Dictionary lookup failed. You can still add the word manually or use another autofill option.');
+      }
+    } finally {
+      if (!request.signal.aborted) setDictionaryLoading(false);
+    }
+  }
+
+  function confirmDictionary() {
+    if (!dictionaryPicker) return;
+    const { result, selection, imported } = dictionaryPicker;
+    if (imported) {
+      const [first] = result.meanings;
+      const pronunciationId = selection.pronunciations[first.id];
+      const meaning = dictionaryFields(first, pronunciationId);
+      setDraft((current) => ({
+        ...current,
+        meanings: current.meanings.map((entry) => entry === imported.meaning ? meaning : entry),
+      }));
+      setImportedDictionaryMeaning({ result, meaning, pronunciationId });
+    } else {
+      applyDictionary(result.word, result.meanings
+        .filter(({ id }) => selection.checked.has(id))
+        .map((meaning) => dictionaryFields(
+          meaning, dictionaryPronunciationChoice(meaning, selection.pronunciations[meaning.id], true),
+        )));
+    }
+    setDictionaryPicker(undefined);
   }
   function submit() {
     setError('');
@@ -127,18 +238,51 @@ export function WordEditor({ initial, userId, close, saved }: {
       })),
     });
     if (!parsed.success) setError(parsed.error.issues[0].message);
-    else save.mutate(parsed.data);
+    else {
+      dismissDictionary();
+      save.mutate(parsed.data);
+    }
   }
   function fill(input: Parameters<typeof populate.mutate>[0]) {
+    dismissDictionary();
     setError('');
     populate.mutate(input);
   }
 
   return (
-    <WordSheet title={draft.id ? 'Edit word' : 'Add word'} onClose={() => { if (!busy) close(); }}>
-      <View className="gap-4">
+    <WordSheet
+      title={dictionaryPicker ? `Dictionary · ${dictionaryPicker.result.word}` : draft.id ? 'Edit word' : 'Add word'}
+      scrollKey={dictionaryPicker ? 'dictionary' : 'editor'}
+      onClose={() => {
+        if (dictionaryPicker) setDictionaryPicker(undefined);
+        else if (!busy) {
+          dismissDictionary();
+          close();
+        }
+      }}
+      footer={dictionaryPicker && (
+        <View className="flex-row flex-wrap justify-end gap-2 border-t border-light-border px-4 py-2 dark:border-dark-border">
+          <Button label="Cancel" variant="secondary" onPress={() => setDictionaryPicker(undefined)} />
+          {(!dictionaryPicker.imported || !!dictionaryPicker.result.meanings[0].pronunciations.length) && <Button
+            label={dictionaryPicker.imported ? 'Use pronunciation' : 'Add selected meanings'}
+            disabled={dictionaryPicker.imported
+              ? !Object.keys(dictionaryPicker.selection.pronunciations).length
+              : !dictionaryPicker.selection.checked.size}
+            onPress={confirmDictionary}
+          />}
+        </View>
+      )}
+    >
+      {dictionaryPicker ? (
+        <DictionaryMeaningPicker
+          result={dictionaryPicker.result}
+          selection={dictionaryPicker.selection}
+          pronunciationOnly={!!dictionaryPicker.imported}
+          onChange={(selection) => setDictionaryPicker((current) => current && { ...current, selection })}
+        />
+      ) : <View className="gap-4">
         <WordChoices label="Entry type" options={wordTypes} value={draft.type}
-          onChange={(type) => setDraft({ ...draft, type })} />
+          onChange={(type) => setDraft((current) => ({ ...current, type }))} />
         <Field label={draft.type} value={draft.word} onChangeText={changeWord}
           onFocus={() => setWordInputFocused(true)}
           autoCapitalize="none" autoCorrect={false} maxLength={255} editable={!busy} />
@@ -146,6 +290,7 @@ export function WordEditor({ initial, userId, close, saved }: {
           <View className="gap-2">
             <AppText variant="error">This word is already in your list.</AppText>
             <Button label="Edit existing word" variant="secondary" onPress={() => {
+              dismissDictionary();
               setDraft({ ...duplicate, tags: duplicate.tags ?? undefined });
               setMeaningRevision((version) => version + 1);
             }} />
@@ -155,29 +300,36 @@ export function WordEditor({ initial, userId, close, saved }: {
           <View className="flex-row flex-wrap gap-2">
             {suggestions.data.filter((word) => word.toLowerCase() !== text.toLowerCase()).map((word) => (
               <Pressable key={word} accessibilityRole="button" className="rounded-md bg-blue-100 p-2 dark:bg-blue-950"
-                onPress={() => { changeWord(word); setWordInputFocused(false); }}>
+                disabled={busy} onPress={() => void selectSuggestedWord(word)}>
                 <Text className="text-light-text dark:text-dark-text">{word}</Text>
               </Pressable>
             ))}
           </View>
+        )}
+        {dictionaryLoading && <AppText variant="muted" accessibilityLiveRegion="polite">Looking up dictionary meanings…</AppText>}
+        {!!dictionaryNotice && <AppText variant="muted" accessibilityLiveRegion="polite">{dictionaryNotice}</AppText>}
+        {importedDictionaryMeaning && draft.meanings.includes(importedDictionaryMeaning.meaning) && (
+          <Button label={importedDictionaryMeaning.result.meanings[0].pronunciations.some(({ audio }) => audio)
+            ? 'Preview dictionary pronunciation' : 'Dictionary details'} variant="secondary" disabled={busy}
+            onPress={() => setDictionaryPicker(openDictionaryPicker(importedDictionaryMeaning.result, importedDictionaryMeaning))} />
         )}
         <View className="flex-row flex-wrap gap-2">
           <Button label="Paste Cambridge entry" variant="secondary" disabled={busy} onPress={() => fill({ kind: 'paste' })} />
           <Button label="Fill with AI" variant="secondary" disabled={busy || !text} onPress={() => fill({ kind: 'ai' })} />
         </View>
         <WordChoices label="Mastery level" options={masteryLevels} value={draft.masteryLevel}
-          onChange={(masteryLevel) => setDraft({ ...draft, masteryLevel })} />
+          onChange={(masteryLevel) => setDraft((current) => ({ ...current, masteryLevel }))} />
         <Field label="Tags" placeholder="Comma-separated tags" value={draft.tags ?? ''}
-          onChangeText={(tags) => setDraft({ ...draft, tags })} />
+          onChangeText={(tags) => setDraft((current) => ({ ...current, tags }))} />
         {draft.meanings.map((meaning, index) => (
           <MeaningFields key={`${meaningRevision}-${index}`} index={index} meaning={meaning} count={draft.meanings.length} type={draft.type}
             change={(next) => setDraft((current) => ({ ...current, meanings: current.meanings.map((item, i) => i === index ? next : item) }))}
             remove={() => {
-              setDraft({ ...draft, meanings: draft.meanings.filter((_, i) => i !== index) });
+              setDraft((current) => ({ ...current, meanings: current.meanings.filter((_, i) => i !== index) }));
               setMeaningRevision((version) => version + 1);
             }}
             makePrimary={() => {
-              setDraft({ ...draft, meanings: [meaning, ...draft.meanings.filter((_, i) => i !== index)] });
+              setDraft((current) => ({ ...current, meanings: [current.meanings[index], ...current.meanings.filter((_, i) => i !== index)] }));
               setMeaningRevision((version) => version + 1);
             }}
             generate={() => { setMeaningAi(index); setReplaceMeanings(false); }} />
@@ -191,11 +343,11 @@ export function WordEditor({ initial, userId, close, saved }: {
           </View>
         )}
         <Button label="Add meaning" variant="secondary" disabled={busy}
-          onPress={() => setDraft({ ...draft, meanings: [...draft.meanings, newMeaning()] })} />
+          onPress={() => setDraft((current) => ({ ...current, meanings: [...current.meanings, newMeaning()] }))} />
         {populate.isPending && <AppText variant="muted" accessibilityLiveRegion="polite">Loading meanings…</AppText>}
         {!!error && <AppText variant="error" accessibilityRole="alert">{error}</AppText>}
         <Button label="Save word" onPress={submit} busy={save.isPending} disabled={populate.isPending || !!duplicate} />
-      </View>
+      </View>}
     </WordSheet>
   );
 }

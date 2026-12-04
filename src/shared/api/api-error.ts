@@ -37,6 +37,7 @@ export function httpError(status: number, code?: string) {
     DASHBOARD_DAILY_WORD_UNAVAILABLE: 'Word of the Day is unavailable right now.',
     NO_MEANINGS_GENERATED: 'No meanings were generated. Check the spelling or your AI request quota.',
     INVALID_DICTIONARY_CONTENT: 'Copy a Cambridge Dictionary entry with its word and definition, then try again.',
+    DICTIONARY_UNAVAILABLE: 'Free Dictionary API is unavailable right now.',
     TALK_QUOTA_REACHED: 'Your daily or monthly AI request limit has been reached.',
     TALK_REPLY_FAILED: 'The tutor could not reply. Try regenerating the response.',
     TALK_TRANSCRIPTION_FAILED: 'Transcription failed. Retry the recording or switch to text.',
