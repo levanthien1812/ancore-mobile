@@ -116,6 +116,9 @@ export function TalkChat({ userId, config, initial, visible, onNew, onUnsaved }:
               onAudio={() => playback.playing === String(index) ? stop() : play(item.content, String(index))} />
           )}
           ListFooterComponent={<View style={styles.live}>
+            {!!thread.creditBalance && <Text style={{ color: colors.muted }}>
+              {thread.creditCost} credits per AI response · {thread.creditBalance}{thread.creditWarning ? ' · Daily allowance reached' : ''}
+            </Text>}
             {hint && <TutorHint hint={hint} />}
             {thinking && <View style={styles.thinking} accessibilityLiveRegion="polite">
               <ActivityIndicator size="small" color={colors.primary} />

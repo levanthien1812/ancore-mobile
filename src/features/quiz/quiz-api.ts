@@ -14,8 +14,11 @@ export const quizApi = {
     authenticatedRequest(path, historySchema, { query: { mode: 'history', quizId }, signal }),
   session: (quizId: string, signal: AbortSignal) =>
     authenticatedRequest(path, quizSchema, { query: { mode: 'session', quizId }, signal }),
-  start: (words?: string[]) =>
-    authenticatedRequest(path, quizIdSchema, { method: 'POST', json: { action: 'start', words } }),
+  start: (words?: string[], idempotencyKey?: string) =>
+    authenticatedRequest(path, quizIdSchema, {
+      method: 'POST', json: { action: 'start', words, enhanced: !!idempotencyKey }, idempotencyKey,
+      timeoutMs: idempotencyKey ? 45_000 : undefined,
+    }),
   retry: (quizId: string) =>
     authenticatedRequest(path, quizIdSchema, { method: 'POST', json: { action: 'retry', quizId } }),
   remove: (quizId: string) =>

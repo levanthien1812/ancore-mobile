@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 
 import { activitiesKey } from '@/features/activities/activities-api';
+import { useAIOperation } from '@/features/ai-usage/use-ai-usage';
 import { getErrorMessage } from '@/shared/api/api-error';
 
 import { newMessage, talkApi, talkKeys, type SessionRevision, type TalkConfig, type TalkMessage, type TalkSession } from './talk-api';
@@ -15,6 +16,7 @@ function getRevision(session?: TalkSession): SessionRevision | null {
 
 export function useTalkSession(userId: string, config: TalkConfig, initial?: TalkSession) {
   const client = useQueryClient();
+  const ai = useAIOperation('TALK_RESPONSE');
   const [messages, setMessages] = useState<TalkMessage[]>(() =>
     initial?.messages.length ? initial.messages : [newMessage('assistant', pick(config.greetings))]);
   const [saved, setSaved] = useState(() => getRevision(initial));
@@ -32,7 +34,7 @@ export function useTalkSession(userId: string, config: TalkConfig, initial?: Tal
 
   const reply = useMutation({
     mutationFn: ({ thread, signal }: { thread: TalkMessage[]; signal: AbortSignal; speak: (text: string) => void }) =>
-      talkApi.reply(thread.slice(-config.maxMessages), signal),
+      ai.run(thread, (key) => talkApi.reply(thread.slice(-config.maxMessages), signal, key)),
     onSuccess: ({ reply: text, ...feedback }, { thread, signal, speak }) => {
       if (signal.aborted) return;
       const latest = thread.at(-1);
@@ -103,6 +105,7 @@ export function useTalkSession(userId: string, config: TalkConfig, initial?: Tal
 
   return {
     messages, dirty, notice, replyError, send, persist, generate,
+    creditCost: ai.cost, creditBalance: ai.balance, creditWarning: ai.warning,
     thinking: reply.isPending, saving: save.isPending,
     atLimit: messages.length >= config.maxMessages,
   };

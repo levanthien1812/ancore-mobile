@@ -1,9 +1,13 @@
 import { useIsFocused } from 'expo-router';
+import { useMutation } from '@tanstack/react-query';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import type { AppSymbol } from '@/features/navigation/destinations';
+import { aiUsageApi } from '@/features/ai-usage/ai-usage-api';
+import { creditLabel, useAIOperation } from '@/features/ai-usage/use-ai-usage';
+import { getErrorMessage } from '@/shared/api/api-error';
 import { MasteryBadge } from '@/features/words/word-card';
 import type { Word } from '@/features/words/word-contract';
 import { WordIconButton, WordSheet } from '@/features/words/word-controls';
@@ -97,7 +101,20 @@ export function ReviewCard({ flow }: { flow: ReturnType<typeof useReviewSession>
   const savedWord = active?.session.reviews.find(({ wordId }) => wordId === entry?.id)?.word;
   const word = revealed ? savedWord ?? flow.word : flow.word;
   const position = active?.checkpoint.position ?? 0;
-  const hint = hints[(active?.checkpoint.hints ?? 0) - 1];
+  const ai = useAIOperation('REVIEW_HINT');
+  const [hintIndex, setHintIndex] = useState(0);
+  const generated = useMutation({
+    mutationFn: ({ wordId }: { wordId: string; position: number }) => ai.run(wordId, (key) => aiUsageApi.hint(wordId, key)),
+    onSuccess: () => setHintIndex(0),
+  });
+  const sameCard = generated.variables?.wordId === word?.id && generated.variables?.position === position;
+  const result = sameCard ? generated.data?.data : undefined;
+  const aiHints = result ? [
+    { label: 'Guide word', values: [result.guideWord], rating: 'Good' as const },
+    { label: 'Example', values: result.examples, rating: 'Hard' as const },
+    { label: 'Synonyms', values: [result.synonyms], rating: 'Medium' as const },
+  ].filter(({ values }) => values.some(Boolean)) : [];
+  const hint = hints[(active?.checkpoint.hints ?? 0) - 1] ?? aiHints[hintIndex];
   const { width, fontScale } = useWindowDimensions();
   const sideBySide = width >= 390 && fontScale <= 1.2;
   const isFocused = useIsFocused();
@@ -138,6 +155,14 @@ export function ReviewCard({ flow }: { flow: ReturnType<typeof useReviewSession>
           {!revealed && !entry?.repeat && (
             <View className="gap-2">
               {!hint && hints.length > 0 && <BlueButton label="Need a hint?" icon="hint" onPress={flow.showHint} disabled={!!running} plain />}
+              {!hint && !hints.length && <BlueButton
+                label={sameCard && generated.isPending ? 'Getting hints…' : creditLabel('Generate AI Hint', ai.cost)}
+                icon="hint" disabled={!!running || generated.isPending} plain
+                onPress={() => generated.mutate({ wordId: word.id, position })} />}
+              {!hint && !hints.length && !!ai.balance && <Text className="text-center text-xs text-white">{ai.balance}</Text>}
+              {sameCard && generated.error && <Text accessibilityRole="alert" className="text-center text-red-100">
+                {getErrorMessage(generated.error)}
+              </Text>}
               <View className={sideBySide ? 'flex-row gap-2' : 'gap-2'}>
                 <BlueButton label="Needs more practice" icon="practice" onPress={() => flow.rate('Medium')} disabled={!!running} />
                 <BlueButton label="Mark as familiar" icon="familiar" color="#90efac"
@@ -148,6 +173,8 @@ export function ReviewCard({ flow }: { flow: ReturnType<typeof useReviewSession>
                   <Text accessibilityRole="header" className="font-bold text-white">Hint · {hint.label}</Text>
                   {hint.values.map((value, index) => <Text key={index} className="text-[#ffd675]">{displayWordText(value)}</Text>)}
                   {hints.length > (active?.checkpoint.hints ?? 0) && <BlueButton label="More hints" icon="hint" onPress={flow.showHint} disabled={!!running} plain />}
+                  {aiHints.length > hintIndex + 1 && <BlueButton label="More hints" icon="hint"
+                    onPress={() => setHintIndex((index) => index + 1)} disabled={!!running} plain />}
                 </View>
               )}
               <BlueButton label="I forgot this word" icon="forgot" color="#ffc6be" onPress={() => flow.rate('Forgot')} disabled={!!running} plain />

@@ -5,6 +5,7 @@ import { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { useSessionStore } from '@/features/auth/session-store';
+import { creditLabel, quizCreditUnits, useAIOperation } from '@/features/ai-usage/use-ai-usage';
 import { ReviewLoading, ReviewRetry, reviewSurface } from '@/features/review/review-setup';
 import { getErrorMessage } from '@/shared/api/api-error';
 import { Button } from '@/shared/ui/button';
@@ -20,6 +21,7 @@ import { parseSelection } from './quiz-model';
 function QuizSetup({ userId, words, open }: { userId: string; words?: string[]; open: (id: string) => void }) {
   const router = useRouter();
   const client = useQueryClient();
+  const ai = useAIOperation('QUIZ_GENERATION');
   const overview = useQuery({
     queryKey: [...quizKey(userId), 'overview', words], queryFn: ({ signal }) => quizApi.overview(words, signal),
   });
@@ -33,7 +35,7 @@ function QuizSetup({ userId, words, open }: { userId: string; words?: string[]; 
   });
   const showIncomplete = incomplete && !dismissal.isPending && !dismissal.data;
   const start = useMutation({
-    mutationFn: () => quizApi.start(words),
+    mutationFn: (enhanced: boolean) => enhanced ? ai.run(words, (key) => quizApi.start(words, key)) : quizApi.start(words),
     onSettled: () => { void client.invalidateQueries({ queryKey: quizKey(userId) }); },
     onSuccess: (quiz) => open(quiz.id),
   });
@@ -69,8 +71,11 @@ function QuizSetup({ userId, words, open }: { userId: string; words?: string[]; 
             Approx. {estimatedMinutes} {estimatedMinutes === 1 ? 'minute' : 'minutes'}
           </AppText>
           {start.error && <AppText variant="error" accessibilityRole="alert">{getErrorMessage(start.error)}</AppText>}
-          <Button label={start.isPending ? 'Preparing quiz…' : showIncomplete ? 'Start New Quiz' : 'Start Quiz'}
-            busy={start.isPending} onPress={() => start.mutate()} />
+          <Button label={start.isPending ? 'Preparing quiz…' : 'Start Standard Quiz'}
+            busy={start.isPending} onPress={() => start.mutate(false)} />
+          {count <= 20 && <Button label={creditLabel('Generate AI Quiz', ai.cost === undefined ? undefined : ai.cost * quizCreditUnits(count))}
+            variant="secondary" disabled={start.isPending} onPress={() => start.mutate(true)} />}
+          {!!ai.balance && <AppText variant="muted">{ai.balance}{ai.warning ? ' · Daily allowance reached' : ''}</AppText>}
         </>}
         {!count && <>
           <AppText variant="muted" className="text-center">Add some new words or start learning existing ones to generate a quiz.</AppText>

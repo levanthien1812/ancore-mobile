@@ -5,6 +5,7 @@ import { SymbolView } from 'expo-symbols';
 import { useCallback, useState } from 'react';
 import { Pressable, RefreshControl, Text, useWindowDimensions, View } from 'react-native';
 
+import { aiUsageKey } from '@/features/ai-usage/use-ai-usage';
 import { useSessionStore } from '@/features/auth/session-store';
 import { destinations, type AppSymbol } from '@/features/navigation/destinations';
 import { wordQueryKey } from '@/features/words/use-words';
@@ -16,6 +17,7 @@ import { Screen } from '@/shared/ui/screen';
 import { AppText } from '@/shared/ui/text';
 
 import { ActivityCalendar } from './dashboard-activity';
+import { AIUsageDashboard } from './ai-usage-dashboard';
 import { dashboardApi, dashboardKey, invalidateDashboard } from './dashboard-api';
 import { MasteryChart, PeriodChart, ProgressChart } from './dashboard-charts';
 import type { Dashboard } from './dashboard-contract';
@@ -103,13 +105,17 @@ function DashboardView({ userId, fallbackName }: { userId: string; fallbackName?
 
   useFocusEffect(useCallback(() => {
     void invalidateDashboard(client, userId, 'active');
+    void client.invalidateQueries({ queryKey: aiUsageKey(userId) });
   }, [client, userId]));
 
   async function refresh() {
     if (refreshing) return;
     setRefreshing(true);
     try {
-      await client.invalidateQueries({ queryKey: dashboardKey(userId) });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: dashboardKey(userId) }),
+        client.invalidateQueries({ queryKey: aiUsageKey(userId) }),
+      ]);
     } finally {
       setRefreshing(false);
     }
@@ -140,6 +146,7 @@ function DashboardView({ userId, fallbackName }: { userId: string; fallbackName?
           right={<ActivityCalendar userId={userId} />} />
         <DashboardPair wide={wide} left={<ProgressChart userId={userId} />}
           right={(overview.data || overview.isPending) && <DailyWordCard userId={userId} overview={overview.data} edit={setEditor} />} />
+        <AIUsageDashboard userId={userId} wide={wide} />
       </View>
       {editor && <WordEditor initial={editor} userId={userId} close={() => setEditor(undefined)}
         saved={async () => { setEditor(undefined); await changed(); }} />}

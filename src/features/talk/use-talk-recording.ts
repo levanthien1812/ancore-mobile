@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 
 import { ApiError, getErrorMessage } from '@/shared/api/api-error';
+import { useAIOperation } from '@/features/ai-usage/use-ai-usage';
 
 import { talkApi } from './talk-api';
 import { finishedRecordingUri, prepareRecordingUpload } from './talk-recording-upload';
@@ -16,6 +17,7 @@ function releaseRecording(uri: string | null) {
 }
 
 export function useTalkRecording(maxSeconds: number, onText: (text: string) => void) {
+  const ai = useAIOperation('TALK_TRANSCRIPTION');
   const [phase, setPhase] = useState<Phase>('idle');
   const [seconds, setSeconds] = useState(0);
   const [clip, setClip] = useState<string | null>(null);
@@ -78,8 +80,8 @@ export function useTalkRecording(maxSeconds: number, onText: (text: string) => v
   }, [cancel]);
 
   const upload = useMutation({
-    mutationFn: ({ payload, signal }: { payload: Parameters<typeof talkApi.transcribe>[0]; signal: AbortSignal }) =>
-      talkApi.transcribe(payload, signal),
+    mutationFn: ({ uri, payload, signal }: { uri: string; payload: Parameters<typeof talkApi.transcribe>[0]; signal: AbortSignal }) =>
+      ai.run(uri, (key) => talkApi.transcribe(payload, signal, key)),
   });
 
   function discard() {
@@ -102,13 +104,13 @@ export function useTalkRecording(maxSeconds: number, onText: (text: string) => v
         setError(prepared.error);
         return;
       }
-      const { text } = await upload.mutateAsync({ payload: prepared.upload, signal: controller.signal });
+      const { text } = await upload.mutateAsync({ uri, payload: prepared.upload, signal: controller.signal });
       if (controller.signal.aborted) return;
       discard();
       onTranscript.current(text);
     } catch (cause) {
       if (!controller.signal.aborted) {
-        if (cause instanceof ApiError && ['TALK_INVALID_AUDIO', 'TALK_NO_SPEECH', 'TALK_AUDIO_TOO_LARGE'].includes(cause.code ?? '')) {
+        if (cause instanceof ApiError && ['TALK_INVALID_AUDIO', 'AI_NO_SPEECH', 'AI_AUDIO_TOO_LONG', 'TALK_AUDIO_TOO_LARGE'].includes(cause.code ?? '')) {
           discard();
         }
         setError(getErrorMessage(cause, 'Transcription failed. Try again.'));
