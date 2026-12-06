@@ -5,7 +5,11 @@ import { env, MOBILE_API_PATH } from '@/shared/config/env';
 
 import { ApiError, httpError } from './api-error';
 
-const errorBody = z.object({ code: z.string().max(80) });
+const errorBody = z.object({
+  code: z.string().max(80),
+  message: z.string().max(300).optional(),
+  details: z.object({ required: z.number(), remaining: z.number(), resetAt: z.iso.datetime() }).optional(),
+});
 export type ApiRequestOptions = {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   json?: unknown;
@@ -13,12 +17,13 @@ export type ApiRequestOptions = {
   query?: Record<string, string | number | boolean | undefined>;
   signal?: AbortSignal;
   timeoutMs?: number;
+  idempotencyKey?: string;
 };
 
 export async function apiRequest<T>(
   path: `/${string}`,
   schema: ZodType<T>,
-  { method = 'GET', json, upload, query, signal, accessToken, timeoutMs = 15_000 }: ApiRequestOptions & {
+  { method = 'GET', json, upload, query, signal, accessToken, timeoutMs = 15_000, idempotencyKey }: ApiRequestOptions & {
     accessToken?: string;
   } = {},
 ): Promise<T> {
@@ -47,6 +52,7 @@ export async function apiRequest<T>(
     body = JSON.stringify(json);
   }
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
+  if (idempotencyKey) headers.set('Idempotency-Key', idempotencyKey);
 
   const controller = new AbortController();
   const cancel = () => controller.abort();
@@ -66,7 +72,7 @@ export async function apiRequest<T>(
     });
     if (!response.ok) {
       const body = errorBody.safeParse(await response.json().catch(() => null));
-      throw httpError(response.status, body.data?.code);
+      throw httpError(response.status, body.data?.code, body.data?.message, body.data?.details);
     }
 
     const responseBody = await response.text();

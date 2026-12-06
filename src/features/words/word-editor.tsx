@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Keyboard, Pressable, Text, View } from 'react-native';
 
 import { getErrorMessage } from '@/shared/api/api-error';
+import { aiUsageApi } from '@/features/ai-usage/ai-usage-api';
+import { creditLabel, useAIOperation } from '@/features/ai-usage/use-ai-usage';
 import { refreshNotifications } from '@/features/notifications/notification-api';
 import { Button } from '@/shared/ui/button';
 import { Field } from '@/shared/ui/field';
@@ -40,9 +42,10 @@ export const newWord = (word = ''): WordDraft => ({
   masteryLevel: 'New', creationMethod: 'MANUAL', highlighted: false, meanings: [newMeaning()],
 });
 
-function MeaningFields({ index, meaning, count, type, change, remove, makePrimary, generate }: {
+function MeaningFields({ index, meaning, count, type, change, remove, makePrimary, generate, enrich }: {
   index: number; meaning: Meaning; count: number; type: WordDraft['type'];
   change: (draft: Meaning) => void; remove: () => void; makePrimary: () => void; generate: () => void;
+  enrich?: { label: string; pending: boolean; run: () => void };
 }) {
   const [examples, setExamples] = useState(meaning.examples.join('\n'));
   return (
@@ -71,6 +74,7 @@ function MeaningFields({ index, meaning, count, type, change, remove, makePrimar
       <Field label="Antonyms" value={meaning.antonyms ?? ''} onChangeText={(antonyms) => change({ ...meaning, antonyms })} />
       <Field label="Usage notes" multiline value={meaning.usageNotes ?? ''} onChangeText={(usageNotes) => change({ ...meaning, usageNotes })} />
       <Button label="Suggest meanings with AI" variant="secondary" onPress={generate} />
+      {!!enrich && <Button label={enrich.label} variant="secondary" disabled={enrich.pending} onPress={enrich.run} />}
       {index > 0 && <Button label="Set as primary" variant="secondary" onPress={makePrimary} />}
       {count > 1 && <Button label="Remove meaning" variant="secondary" onPress={remove} />}
     </View>
@@ -81,6 +85,8 @@ export function WordEditor({ initial, userId, close, saved }: {
   initial: WordDraft; userId: string; close: () => void; saved: () => Promise<void>;
 }) {
   const client = useQueryClient();
+  const autofill = useAIOperation('WORD_AUTOFILL');
+  const enrichment = useAIOperation('WORD_ENRICHMENT');
   const [draft, setDraft] = useState(initial);
   const [wordInputFocused, setWordInputFocused] = useState(false);
   const [error, setError] = useState('');
@@ -119,8 +125,10 @@ export function WordEditor({ initial, userId, close, saved }: {
     mutationFn: async (input: { kind: 'paste' } | { kind: 'ai'; index?: number }) => {
       if (input.kind === 'ai') {
         const index = input.index;
-        const result = await wordApi.autofill(text, index === undefined ? undefined : draft.meanings[index]?.partOfSpeech ?? undefined,
-          index === undefined ? undefined : draft.meanings.map((meaning) => meaning.definition).filter(Boolean));
+        const part = index === undefined ? undefined : draft.meanings[index]?.partOfSpeech ?? undefined;
+        const definitions = index === undefined ? undefined : draft.meanings.map((meaning) => meaning.definition).filter(Boolean);
+        const result = await autofill.run([text, part, definitions],
+          (key) => wordApi.autofill(text, part, definitions, key));
         return { ...result, append: index !== undefined && !replaceMeanings };
       }
       const html = await getStringAsync({ preferredFormat: StringFormat.HTML });
@@ -145,7 +153,27 @@ export function WordEditor({ initial, userId, close, saved }: {
     },
     onError: (cause) => setError(getErrorMessage(cause, cause instanceof Error ? cause.message : undefined)),
   });
-  const busy = save.isPending || populate.isPending;
+  const enrich = useMutation({
+    mutationFn: (meaningId: string) => enrichment.run([initial.id, meaningId], (key) => aiUsageApi.enrich(initial.id!, meaningId, key)),
+    onSuccess: ({ data }, meaningId) => {
+      setDraft((current) => ({
+        ...current,
+        meanings: current.meanings.map((meaning) => {
+          if (meaning.id !== meaningId || meaning.definition !== data.definition ||
+            (meaning.partOfSpeech || null) !== (data.partOfSpeech || null)) return meaning;
+          const fields = data.fields;
+          return {
+            ...meaning, cefrLevel: meaning.cefrLevel || fields.cefrLevel,
+            examples: meaning.examples.some((example) => example.trim()) ? meaning.examples : fields.examples ?? meaning.examples,
+            synonyms: meaning.synonyms?.trim() ? meaning.synonyms : fields.synonyms,
+          };
+        }),
+      }));
+      setMeaningRevision((version) => version + 1);
+    },
+    onError: (cause) => setError(getErrorMessage(cause)),
+  });
+  const busy = save.isPending || populate.isPending || enrich.isPending;
 
   function dismissDictionary() {
     dictionaryRequest.current?.abort();
@@ -315,8 +343,9 @@ export function WordEditor({ initial, userId, close, saved }: {
         )}
         <View className="flex-row flex-wrap gap-2">
           <Button label="Paste Cambridge entry" variant="secondary" disabled={busy} onPress={() => fill({ kind: 'paste' })} />
-          <Button label="Fill with AI" variant="secondary" disabled={busy || !text} onPress={() => fill({ kind: 'ai' })} />
+          <Button label={creditLabel('Autofill with AI', autofill.cost)} variant="secondary" disabled={busy || !text} onPress={() => fill({ kind: 'ai' })} />
         </View>
+        {!!autofill.balance && <AppText variant="muted">{autofill.balance}{autofill.warning ? ' · Daily allowance reached' : ''}</AppText>}
         <WordChoices label="Mastery level" options={masteryLevels} value={draft.masteryLevel}
           onChange={(masteryLevel) => setDraft((current) => ({ ...current, masteryLevel }))} />
         <Field label="Tags" placeholder="Comma-separated tags" value={draft.tags ?? ''}
@@ -332,6 +361,12 @@ export function WordEditor({ initial, userId, close, saved }: {
               setDraft((current) => ({ ...current, meanings: [current.meanings[index], ...current.meanings.filter((_, i) => i !== index)] }));
               setMeaningRevision((version) => version + 1);
             }}
+            enrich={initial.id && meaning.id && initial.meanings.some((item) => item.id === meaning.id &&
+              item.definition === meaning.definition && (item.partOfSpeech || null) === (meaning.partOfSpeech || null)) &&
+              ((!meaning.cefrLevel && draft.type === 'Word') || !meaning.examples.some((item) => item.trim()) || !meaning.synonyms?.trim()) ? {
+                label: creditLabel('Fill missing details with AI', enrichment.cost), pending: busy,
+                run: () => { setError(''); enrich.mutate(meaning.id!); },
+              } : undefined}
             generate={() => { setMeaningAi(index); setReplaceMeanings(false); }} />
         ))}
         {meaningAi !== null && (
@@ -339,14 +374,14 @@ export function WordEditor({ initial, userId, close, saved }: {
             <WordChoices label="AI meaning method" options={['Append to existing', 'Replace existing']}
               value={replaceMeanings ? 'Replace existing' : 'Append to existing'}
               onChange={(value) => setReplaceMeanings(value === 'Replace existing')} />
-            <Button label="Generate meanings" disabled={!text || busy} onPress={() => fill({ kind: 'ai', index: meaningAi })} />
+            <Button label={creditLabel('Generate meanings', autofill.cost)} disabled={!text || busy} onPress={() => fill({ kind: 'ai', index: meaningAi })} />
           </View>
         )}
         <Button label="Add meaning" variant="secondary" disabled={busy}
           onPress={() => setDraft((current) => ({ ...current, meanings: [...current.meanings, newMeaning()] }))} />
         {populate.isPending && <AppText variant="muted" accessibilityLiveRegion="polite">Loading meanings…</AppText>}
         {!!error && <AppText variant="error" accessibilityRole="alert">{error}</AppText>}
-        <Button label="Save word" onPress={submit} busy={save.isPending} disabled={populate.isPending || !!duplicate} />
+        <Button label="Save word" onPress={submit} busy={save.isPending} disabled={populate.isPending || enrich.isPending || !!duplicate} />
       </View>}
     </WordSheet>
   );

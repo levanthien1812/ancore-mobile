@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { untilNextUtcDay } from '@/features/ai-usage/use-ai-usage';
 import { useIsFocused } from 'expo-router';
 import { useState } from 'react';
 import { Animated, Pressable, View } from 'react-native';
@@ -150,7 +151,8 @@ export function DailyWordCard({ userId, overview, edit }: {
   const enabled = overview?.wordOfTheDayEnabled === true;
   const query = useQuery({
     queryKey: [...dashboardKey(userId), 'daily-word'], queryFn: ({ signal }) => dashboardApi.dailyWord(signal),
-    enabled: enabled && overview?.onboarded === true, staleTime: 15 * 60_000, retry: false,
+    enabled: enabled && overview?.onboarded === true, staleTime: 60_000, retry: false,
+    refetchOnWindowFocus: 'always', refetchInterval: untilNextUtcDay,
   });
   const toggle = useMutation({
     mutationFn: dashboardApi.toggleDailyWord,

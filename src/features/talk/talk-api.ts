@@ -49,14 +49,14 @@ export const talkKeys = {
 
 export const talkApi = {
   config: (signal: AbortSignal) => authenticatedRequest('/talk/responses', config, { signal }),
-  reply: (messages: TalkMessage[], signal: AbortSignal) =>
+  reply: (messages: TalkMessage[], signal: AbortSignal, idempotencyKey: string) =>
     authenticatedRequest('/talk/responses', feedback.extend({ reply: z.string().min(1) }), {
-      method: 'POST', signal, timeoutMs: 60_000,
+      method: 'POST', signal, timeoutMs: 60_000, idempotencyKey,
       json: { messages: messages.map(({ role, content }) => ({ role, content })) },
     }),
-  transcribe: (upload: NonNullable<ApiRequestOptions['upload']>, signal: AbortSignal) =>
+  transcribe: (upload: NonNullable<ApiRequestOptions['upload']>, signal: AbortSignal, idempotencyKey: string) =>
     authenticatedRequest('/talk/transcriptions', z.object({ text: z.string().min(1) }), {
-      method: 'POST', signal, timeoutMs: 60_000, upload,
+      method: 'POST', signal, timeoutMs: 60_000, upload, idempotencyKey,
     }),
   history: (before: Cursor, signal: AbortSignal) =>
     authenticatedRequest('/talk/sessions', page, { signal,

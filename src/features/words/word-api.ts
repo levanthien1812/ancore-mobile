@@ -29,9 +29,9 @@ export const wordApi = {
     authenticatedRequest(tools, wordCollectionsSchema, { query: { mode: 'collections' }, signal }),
   bulk: (json: { action: 'delete'; ids: string[] } | { action: 'update'; ids: string[]; patch: WordPatch }) =>
     authenticatedRequest(tools, z.undefined(), { method: 'POST', json }),
-  autofill: (word: string, pos?: string, avoidMeanings?: string[]) =>
+  autofill: (word: string, pos?: string, avoidMeanings?: string[], idempotencyKey?: string) =>
     authenticatedRequest(tools, generatedWordSchema, {
-      method: 'POST', json: { action: 'autofill', word, pos, avoidMeanings }, timeoutMs: 45_000,
+      method: 'POST', json: { action: 'autofill', word, pos, avoidMeanings }, timeoutMs: 45_000, idempotencyKey,
     }),
   import: (html: string) => authenticatedRequest(tools, generatedWordSchema, {
     method: 'POST', json: { action: 'cambridge', html },

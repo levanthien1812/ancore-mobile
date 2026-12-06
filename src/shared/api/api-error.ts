@@ -1,4 +1,5 @@
 export type ApiErrorKind = 'configuration' | 'network' | 'timeout' | 'http' | 'invalid-response';
+export type CreditDetails = { required: number; remaining: number; resetAt: string };
 
 export class ApiError extends Error {
   constructor(
@@ -6,13 +7,14 @@ export class ApiError extends Error {
     message: string,
     public readonly status?: number,
     public readonly code?: string,
+    public readonly creditDetails?: CreditDetails,
   ) {
     super(message);
     this.name = 'ApiError';
   }
 }
 
-export function httpError(status: number, code?: string) {
+export function httpError(status: number, code?: string, serverMessage?: string, creditDetails?: CreditDetails) {
   const codes: Record<string, string> = {
     INVALID_CREDENTIALS: 'The email or password is incorrect.',
     EMAIL_NOT_VERIFIED: 'Verify your email to sign in.',
@@ -57,9 +59,10 @@ export function httpError(status: number, code?: string) {
     429: 'Too many requests. Try again in a moment.',
   };
 
-  const message = (code && Object.hasOwn(codes, code) ? codes[code] : undefined) ??
+  const message = (code?.startsWith('AI_') ? serverMessage : undefined) ??
+    (code && Object.hasOwn(codes, code) ? codes[code] : undefined) ??
     messages[status] ?? 'The server could not complete the request.';
-  return new ApiError('http', message, status, code);
+  return new ApiError('http', message, status, code, creditDetails);
 }
 
 export function getErrorMessage(error: unknown, fallback = 'Something went wrong. Try again.') {

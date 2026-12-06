@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useLocalSearchParams } from 'expo-router';
 import { Fragment, useState } from 'react';
 import { Keyboard } from 'react-native';
 
 import { useSessionStore } from '@/features/auth/session-store';
+import { AIUsageSection } from '@/features/ai-usage/ai-usage-section';
 import { dashboardKey } from '@/features/home/dashboard-api';
 import { quizKey } from '@/features/quiz/quiz-api';
 import { reviewKey } from '@/features/review/review-api';
@@ -107,11 +109,14 @@ function SettingsForm({ data, userId }: { data: SettingsData; userId: string }) 
   </>;
 }
 
-function SignedInSettings({ userId }: { userId: string }) {
+function SignedInSettings({ userId, openAIUsage }: { userId: string; openAIUsage: boolean }) {
+  const [showAIUsage, setShowAIUsage] = useState(openAIUsage);
   const query = useQuery({
     queryKey: accountKeys.settings(userId), queryFn: ({ signal }) => accountApi.settings(signal), refetchOnMount: 'always',
   });
   return <AccountPage>
+    <SectionTitle title="AI Usage" expanded={showAIUsage} select={() => setShowAIUsage((value) => !value)} />
+    {showAIUsage && <AIUsageSection />}
     {query.data && (query.isFetchedAfterMount || !query.isFetching) ? <SettingsForm data={query.data} userId={userId} /> : <>
       <LoadingForm loadingLabel="Loading Settings" error={query.isError ? getErrorMessage(query.error) : undefined}
         retry={() => void query.refetch()} />
@@ -123,5 +128,8 @@ function SignedInSettings({ userId }: { userId: string }) {
 
 export function SettingsScreen() {
   const state = useSessionStore((store) => store.state);
-  return state.status === 'signedIn' ? <SignedInSettings key={state.user.id} userId={state.user.id} /> : null;
+  const { section } = useLocalSearchParams<{ section?: string }>();
+  return state.status === 'signedIn'
+    ? <SignedInSettings key={`${state.user.id}:${section ?? ''}`} userId={state.user.id} openAIUsage={section === 'ai-usage'} />
+    : null;
 }

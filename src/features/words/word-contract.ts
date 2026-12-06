@@ -19,6 +19,7 @@ export const explorationLimit = 200;
 
 const optionalText = z.string().nullish();
 export const meaningInput = z.object({
+  id: z.string().optional(),
   definition: z.string().trim().min(1, 'Enter a definition for every meaning.'),
   pronunciation: optionalText,
   partOfSpeech: optionalText,
